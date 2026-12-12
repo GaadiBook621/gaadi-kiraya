@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="hi-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gaadi Kiraya</title>
+<style>
+body{margin:0 auto;max-width:520px;padding:16px;font:16px/1.45 system-ui,sans-serif;background:#eef1f4;color:#17222e}
+h1{margin:0 0 8px;border-bottom:6px solid #f5b700}
+input,select,button{font:inherit;padding:10px;border:1px solid #cfd6de;border-radius:8px;margin:4px 0;box-sizing:border-box;background:#fff;color:#17222e}
+input,select{width:100%}button{background:#f5b700;font-weight:600;border:0;margin-right:6px}
+nav button{background:#fff}nav button.on{background:#f5b700}
+.item{background:#fff;border-radius:10px;border-left:6px solid #f5b700;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+[hidden]{display:none}#msg{font-weight:600}
+</style></head><body>
+<h1>Gaadi Kiraya</h1>
+<div id="msg" role="status"></div>
+<button id="login">Google se login karein</button>
+<div id="app" hidden>
+<nav><button data-t="book" class="on">Book karein</button><button data-t="owner">Maalik</button><button data-t="admin" id="adm" hidden>Kamai</button><button id="out">Logout</button></nav>
+<section id="book">
+<div id="form" class="item" hidden><b id="sel"></b><input id="who" placeholder="Aapka naam"><input id="ph" type="tel" placeholder="Mobile number"><input id="dt" type="date" aria-label="Tareekh"><input id="days" type="number" min="1" value="1" aria-label="Kitne din"><button id="send">Request bhejein</button></div>
+<h3>Gaadiyan</h3><div id="list"></div><h3>Meri requests</h3><div id="mine"></div></section>
+<section id="owner" hidden>
+<input id="oph" type="tel" placeholder="Aapka mobile (accept karne ke liye)">
+<h3>Aayi hui requests</h3><div id="in"></div>
+<h3>Gaadi jodein</h3><select id="ty"><option>JCB<option>Dumper<option>Tractor<option>Excavator<option>Anya</select><input id="nm" placeholder="Gaadi ka naam"><input id="ct" placeholder="Shehar"><input id="rt" type="number" min="1" placeholder="Ek din ka kiraya (₹)"><button id="add">Gaadi jodein</button><div id="myv"></div></section>
+<section id="admin" hidden><div id="sum" class="item"></div></section>
+</div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyDlRTxxLSNlvwEhnlh-VWUJZ_gXkhr4hzY",authDomain:"gaadi-kiraya.firebaseapp.com",projectId:"gaadi-kiraya",storageBucket:"gaadi-kiraya.firebasestorage.app",messagingSenderId:"367567754667",appId:"1:367567754667:web:0577afd2f13cec5a1a6eee"});
+const auth=firebase.auth(),db=firebase.firestore(),$=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=m=>$('msg').textContent=m,fail=e=>say('Dikkat: '+e.message);
+const mobile=v=>/^\d{10}$/.test(v);
+let uid,sel,veh={};
+$('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(fail);
+$('out').onclick=()=>auth.signOut().then(()=>location.reload());
+const card=(b,x='')=>`<div class="item"><b>${esc(b.vname)}</b><br>${esc(b.who)}, ${esc(b.date)}, ${b.days} din, ₹${b.total}<br>Status: <b>${esc(b.st)}</b>${x}</div>`;
+const watch=(q,f)=>q.onSnapshot(s=>f(s.docs.map(d=>({...d.data(),id:d.id}))),fail);
+auth.onAuthStateChanged(u=>{
+$('login').hidden=!!u;$('app').hidden=!u;if(!u)return;
+uid=u.uid;$('who').value=u.displayName||'';say('Aapki ID: '+uid);
+watch(db.collection('vehicles'),a=>{
+veh={};a.forEach(v=>veh[v.id]=v);
+const row=(v,btn)=>`<div class="item"><b>${esc(v.name)}</b><br>${esc(v.type)}, ${esc(v.city)}, ₹${v.rate} per din<br>${btn}</div>`;
+$('list').innerHTML=a.filter(v=>v.ownerUid!==uid).map(v=>row(v,`<button data-pick="${v.id}">Book karein</button>`)).join('')||'Abhi koi gaadi nahi.';
+$('myv').innerHTML=a.filter(v=>v.ownerUid===uid).map(v=>row(v,`<button data-del="${v.id}">Hatayein</button>`)).join('')});
+watch(db.collection('bookings').where('customerUid','==',uid),a=>$('mine').innerHTML=a.map(b=>card(b,b.ownerPhone?`<br>Maalik: <a href="tel:${esc(b.ownerPhone)}">${esc(b.ownerPhone)}</a>`:'')).join('')||'Koi request nahi.');
+watch(db.collection('bookings').where('ownerUid','==',uid),a=>$('in').innerHTML=a.map(b=>card(b,`<br>Grahak: <a href="tel:${esc(b.phone)}">${esc(b.phone)}</a><br>`+(b.st==='Intezaar'?`<button data-b="${b.id}" data-st="Accept">Accept</button><button data-b="${b.id}" data-st="Reject">Reject</button>`:b.st==='Accept'?`<button data-b="${b.id}" data-st="Poora">Kaam poora</button>`:''))).join('')||'Koi request nahi.');
+db.collection('bookings').onSnapshot(s=>{
+$('adm').hidden=false;
+const d=s.docs.map(x=>x.data()).filter(b=>b.st==='Poora'),t=d.reduce((n,b)=>n+b.total,0);
+$('sum').innerHTML=`Aapki 5% fees<h2>₹${Math.round(t*.05)}</h2>${d.length} poori booking, kul ₹${t}`},()=>{});
+});
+document.addEventListener('click',e=>{
+const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+if(d.t){['book','owner','admin'].forEach(i=>$(i).hidden=i!==d.t);document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===t))}
+if(d.pick){sel=d.pick;$('sel').textContent=veh[sel].name;$('form').hidden=false;$('form').scrollIntoView()}
+if(d.del)db.collection('vehicles').doc(d.del).delete().catch(fail);
+if(d.st){const u={st:d.st};if(d.st==='Accept'){const p=$('oph').value.trim();if(!mobile(p))return say('Upar apna 10 ank ka mobile likhein.');u.ownerPhone=p}
+db.collection('bookings').doc(d.b).update(u).catch(fail)}
+if(t.id==='send'){const v=veh[sel],who=$('who').value.trim(),phone=$('ph').value.trim(),date=$('dt').value,days=Math.floor(+$('days').value);
+if(!v||!who||!mobile(phone)||!date||!(days>0))return say('Naam, 10 ank ka mobile, tareekh aur din bharein.');
+db.collection('bookings').add({vehicleId:sel,vname:v.name,ownerUid:v.ownerUid,customerUid:uid,who,phone,date,days,total:v.rate*days,st:'Intezaar'}).then(()=>{$('form').hidden=true;say('Request bhej di.')}).catch(fail)}
+if(t.id==='add'){const name=$('nm').value.trim(),city=$('ct').value.trim(),rate=Math.floor(+$('rt').value);
+if(!name||!city||!(rate>0))return say('Naam, shehar aur kiraya bharein.');
+db.collection('vehicles').add({ownerUid:uid,type:$('ty').value,name,city,rate}).then(()=>say('Gaadi jud gayi.')).catch(fail)}
+});
+</script></body></html>
