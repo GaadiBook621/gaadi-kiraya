@@ -16,7 +16,7 @@ nav button{background:#fff}nav button.on{background:#f5b700}
 <nav><button data-t="book" class="on">Book karein</button><button data-t="owner">Maalik</button><button data-t="admin" id="adm" hidden>Kamai</button><button id="out">Logout</button></nav>
 <section id="book">
 <div id="form" class="item" hidden><b id="sel"></b><input id="who" placeholder="Aapka naam"><input id="ph" type="tel" placeholder="Mobile number"><input id="dt" type="date" aria-label="Tareekh"><input id="days" type="number" min="1" value="1" aria-label="Kitne din"><button id="send">Request bhejein</button></div>
-<h3>Gaadiyan</h3><div id="list"></div><h3>Meri requests</h3><div id="mine"></div></section>
+<h3>Gaadi khojein</h3><input id="q" type="search" placeholder="Shehar ya gaadi likhein (jaise JCB, Kanpur)"><div id="list"></div><h3>Meri requests</h3><div id="mine"></div></section>
 <section id="owner" hidden>
 <input id="oph" type="tel" placeholder="Aapka mobile (accept karne ke liye)">
 <h3>Aayi hui requests</h3><div id="in"></div>
@@ -32,7 +32,8 @@ const auth=firebase.auth(),db=firebase.firestore(),$=i=>document.getElementById(
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const say=m=>$('msg').textContent=m,fail=e=>say('Dikkat: '+e.message);
 const mobile=v=>/^\d{10}$/.test(v);
-let uid,sel,veh={};
+let uid,sel,veh={},show=()=>{};
+$('q').oninput=()=>show();
 $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(fail);
 $('out').onclick=()=>auth.signOut().then(()=>location.reload());
 const card=(b,x='')=>`<div class="item"><b>${esc(b.vname)}</b><br>${esc(b.who)}, ${esc(b.date)}, ${b.days} din, ₹${b.total}<br>Status: <b>${esc(b.st)}</b>${x}</div>`;
@@ -41,9 +42,9 @@ auth.onAuthStateChanged(u=>{
 $('login').hidden=!!u;$('app').hidden=!u;if(!u)return;
 uid=u.uid;$('who').value=u.displayName||'';say('Aapki ID: '+uid);
 watch(db.collection('vehicles'),a=>{
-veh={};a.forEach(v=>veh[v.id]=v);
+veh={};a.forEach(v=>veh[v.id]=v);show=()=>{const q=$('q').value.trim().toLowerCase();
 const row=(v,btn)=>`<div class="item"><b>${esc(v.name)}</b><br>${esc(v.type)}, ${esc(v.city)}, ₹${v.rate} per din<br>${btn}</div>`;
-$('list').innerHTML=a.filter(v=>v.ownerUid!==uid).map(v=>row(v,`<button data-pick="${v.id}">Book karein</button>`)).join('')||'Abhi koi gaadi nahi.';
+$('list').innerHTML=a.filter(v=>v.ownerUid!==uid&&`${v.name} ${v.type} ${v.city}`.toLowerCase().includes(q)).map(v=>row(v,`<button data-pick="${v.id}">Book karein</button>`)).join('')||'Koi gaadi nahi mili.'};show();
 $('myv').innerHTML=a.filter(v=>v.ownerUid===uid).map(v=>row(v,`<button data-del="${v.id}">Hatayein</button>`)).join('')});
 watch(db.collection('bookings').where('customerUid','==',uid),a=>$('mine').innerHTML=a.map(b=>card(b,b.ownerPhone?`<br>Maalik: <a href="tel:${esc(b.ownerPhone)}">${esc(b.ownerPhone)}</a>`:'')).join('')||'Koi request nahi.');
 watch(db.collection('bookings').where('ownerUid','==',uid),a=>$('in').innerHTML=a.map(b=>card(b,`<br>Grahak: <a href="tel:${esc(b.phone)}">${esc(b.phone)}</a><br>`+(b.st==='Intezaar'?`<button data-b="${b.id}" data-st="Accept">Accept</button><button data-b="${b.id}" data-st="Reject">Reject</button>`:b.st==='Accept'?`<button data-b="${b.id}" data-st="Poora">Kaam poora</button>`:''))).join('')||'Koi request nahi.');
